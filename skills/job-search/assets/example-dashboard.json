@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "watchlist": ["https://motionlab.example/careers"],
+  "postings": [
+    {
+      "id": "motionlab:ml-71",
+      "employer": "MotionLab",
+      "requisition_id": "ML-71",
+      "title": "Sports Data Intern",
+      "location": "Toronto, Canada",
+      "official_url": "https://motionlab.example/careers/ml-71",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {"status": "published", "at": "2027-01-22"},
+      "fit": {"tier": "top fit", "reason": "The forecasting project matches the role."},
+      "cv_id": "data-science-en",
+      "next_action": "Apply"
+    },
+    {
+      "id": "fieldside:fs-20",
+      "employer": "Fieldside",
+      "requisition_id": "FS-20",
+      "title": "Backend Intern",
+      "location": "Ottawa, Canada",
+      "official_url": "https://fieldside.example/jobs/fs-20",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {"status": "rolling", "at": null},
+      "fit": {"tier": "good fit", "reason": "The API work matches, and the role has limited analytics."},
+      "cv_id": "backend-en",
+      "next_action": "Consider applying"
+    },
+    {
+      "id": "splittime:st-15",
+      "employer": "SplitTime",
+      "requisition_id": "ST-15",
+      "title": "ML Intern",
+      "location": null,
+      "official_url": "https://splittime.example/careers/st-15",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {"status": "unstated", "at": null},
+      "fit": {"tier": "needs clarification", "reason": "The project matches, and the enrollment rule is unclear."},
+      "cv_id": "data-science-en",
+      "next_action": "Ask whether applicants must return to full-time study after the internship"
+    }
+  ],
+  "cv_archetypes": [
+    {
+      "id": "data-science",
+      "label": "Data Science",
+      "target_roles": ["Data Science Intern", "Sports Data Intern"],
+      "emphasize": ["Forecasting projects", "Model evaluation"],
+      "variants": [{"id": "data-science-en", "language": "en", "document_url": null}]
+    },
+    {
+      "id": "backend",
+      "label": "Backend Engineering",
+      "target_roles": ["Backend Intern"],
+      "emphasize": ["API development", "Testing"],
+      "variants": [{"id": "backend-en", "language": "en", "document_url": null}]
+    }
+  ],
+  "applications": [
+    {
+      "job_id": "motionlab:ml-71",
+      "status": "saved",
+      "submitted_at": null,
+      "evidence_url": null,
+      "next_action": "Apply",
+      "follow_up_at": null
+    }
+  ]
+}
