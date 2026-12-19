@@ -1,0 +1,30 @@
+{
+  "name": "job-search",
+  "version": "1.0.0",
+  "description": "Find verified openings, tailor resumes and cover letters, and track applications with an offline dashboard.",
+  "author": {
+    "name": "hediblk"
+  },
+  "homepage": "https://github.com/hediblk/job-search",
+  "repository": "https://github.com/hediblk/job-search",
+  "license": "MIT",
+  "keywords": [
+    "jobs",
+    "internships",
+    "resume",
+    "career"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Job Search",
+    "shortDescription": "Find jobs and track applications privately",
+    "longDescription": "Find verified openings, tailor resumes and cover letters, and track applications with an offline dashboard.",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "Find roles that match my experience and check the deadlines.",
+      "Tailor my resume and draft a cover letter for this job.",
+      "Show interviews and follow-ups on my dashboard."
+    ],
+    "logo": "./.claude-plugin/icon.png"
+  }
+}
