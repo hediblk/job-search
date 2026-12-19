@@ -1,7 +1,8 @@
-# Draft and tailor CVs
+# Tailor a CV or resume
 
-Use a copy of the applicant's editable Google Doc or Word CV when available. Preserve its layout unless the applicant requests a change. Otherwise, use the [fictional Word template](../assets/cv-template.docx). Import it into the applicant's Drive as a native Google Doc when supported, or create a Google Doc following its layout. If the applicant can access a Google Docs master, copy that directly. Supply an editable Word document when Docs is unavailable and Word output is supported.
+Use a copy of the supplied editable file and preserve the layout unless asked to change it. Read PDF as source material, checking extraction against the original. If no editable original exists, offer the [fictional Word template](../assets/cv-template.docx) or start with clear Markdown. Use a private Docs copy only when selected. Save local variants in `cv/` as editable DOCX or Markdown. Add PDF when requested and supported. Keep originals intact.
 
-Build each CV from the applicant's confirmed facts. In a template copy, replace all fictional names, dates, achievements, links, and metrics before delivery. Ask about important gaps and omit unsupported claims. Tailor section order and emphasis to the target role and use the requested language. Produce variants for the role families the applicant actually targets.
-
-Keep a private index of archetypes and CV variants. An archetype describes a role family and the experience to emphasize. A variant records the specific document and language, so a posting can point to the exact CV to use. Use the [tracker fields](tracker.md).
+1. Match the posting's main duties to confirmed contributions and results. Ask about important gaps. Never infer proficiency, dates, credentials or metrics from keywords.
+2. Put the strongest evidence first. Write bullets with an action, the scope and an observed result where known. Use the employer's terminology where accurate and the requested language. Preserve the applicant's role in team work.
+3. Check every name, date, link, header, footer and metric. Remove all fictional template details, unused sections and stale hyperlinks. Review page breaks and text extraction when possible. Flag anything the applicant must verify.
+4. Register the [archetype and variant](tracker.md). Use a new variant ID for a materially changed file so submitted applications keep the exact version used. Explain why this version fits and identify any unsupported requirement.

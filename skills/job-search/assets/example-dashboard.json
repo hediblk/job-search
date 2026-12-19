@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
-  "watchlist": ["https://motionlab.example/careers"],
+  "watchlist": [
+    "https://motionlab.example/careers"
+  ],
   "postings": [
     {
       "id": "motionlab:ml-71",
@@ -12,10 +14,22 @@
       "status": "open",
       "verified_at": "2026-12-07T14:00:00Z",
       "start": null,
-      "deadline": {"status": "published", "at": "2027-01-22"},
-      "fit": {"tier": "top fit", "reason": "The forecasting project matches the role."},
+      "deadline": {
+        "status": "published",
+        "at": "2027-01-22"
+      },
+      "fit": {
+        "tier": "top fit",
+        "reason": "Forecasting demand and evaluating prediction errors match the transit project."
+      },
       "cv_id": "data-science-en",
-      "next_action": "Apply"
+      "next_action": "Tailor the project summary",
+      "work_mode": "hybrid",
+      "seniority": "Intern",
+      "salary": "CAD 28–32/hour",
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
     },
     {
       "id": "fieldside:fs-20",
@@ -27,10 +41,22 @@
       "status": "open",
       "verified_at": "2026-12-07T14:00:00Z",
       "start": null,
-      "deadline": {"status": "rolling", "at": null},
-      "fit": {"tier": "good fit", "reason": "The API work matches, and the role has limited analytics."},
+      "deadline": {
+        "status": "rolling",
+        "at": null
+      },
+      "fit": {
+        "tier": "good fit",
+        "reason": "The booking API matches the backend work. This role has little of the analytics work you prefer."
+      },
       "cv_id": "backend-en",
-      "next_action": "Consider applying"
+      "next_action": "Consider applying",
+      "work_mode": "on-site",
+      "seniority": "Intern",
+      "salary": null,
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
     },
     {
       "id": "splittime:st-15",
@@ -42,26 +68,142 @@
       "status": "open",
       "verified_at": "2026-12-07T14:00:00Z",
       "start": null,
-      "deadline": {"status": "unstated", "at": null},
-      "fit": {"tier": "needs clarification", "reason": "The project matches, and the enrollment rule is unclear."},
+      "deadline": {
+        "status": "unstated",
+        "at": null
+      },
+      "fit": {
+        "tier": "needs clarification",
+        "reason": "The posting does not say whether you must return to school after the term."
+      },
       "cv_id": "data-science-en",
-      "next_action": "Ask whether applicants must return to full-time study after the internship"
+      "next_action": "Ask whether applicants must return to full-time study after the internship",
+      "work_mode": null,
+      "seniority": "Intern",
+      "salary": null,
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
+    },
+    {
+      "id": "pinetrack:pt-10",
+      "employer": "Pine Track",
+      "requisition_id": "PT-10",
+      "title": "Software Engineering Intern",
+      "location": "Toronto, Canada",
+      "official_url": "https://pinetrack.example/jobs/pt-10",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {
+        "status": "rolling",
+        "at": null
+      },
+      "fit": {
+        "tier": "top fit",
+        "reason": "Building and testing booking APIs matches both core responsibilities."
+      },
+      "cv_id": "backend-en",
+      "next_action": null,
+      "work_mode": "on-site",
+      "seniority": "Intern",
+      "salary": null,
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
+    },
+    {
+      "id": "grovemetrics:gm-29",
+      "employer": "Grove Metrics",
+      "requisition_id": "GM-29",
+      "title": "Software Engineering Intern",
+      "location": "Toronto, Canada",
+      "official_url": "https://grovemetrics.example/jobs/gm-29",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {
+        "status": "rolling",
+        "at": null
+      },
+      "fit": {
+        "tier": "top fit",
+        "reason": "Building and testing booking APIs matches both core responsibilities."
+      },
+      "cv_id": "backend-en",
+      "next_action": null,
+      "work_mode": "on-site",
+      "seniority": "Intern",
+      "salary": null,
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
+    },
+    {
+      "id": "birchrun:br-15",
+      "employer": "Birch Run",
+      "requisition_id": "BR-15",
+      "title": "Software Engineering Intern",
+      "location": "Toronto, Canada",
+      "official_url": "https://birchrun.example/jobs/br-15",
+      "status": "open",
+      "verified_at": "2026-12-07T14:00:00Z",
+      "start": null,
+      "deadline": {
+        "status": "rolling",
+        "at": null
+      },
+      "fit": {
+        "tier": "top fit",
+        "reason": "Building and testing booking APIs matches both core responsibilities."
+      },
+      "cv_id": "backend-en",
+      "next_action": null,
+      "work_mode": "on-site",
+      "seniority": "Intern",
+      "salary": null,
+      "source": "Employer careers page",
+      "posted_at": "2026-12-06",
+      "closure_evidence": null
     }
   ],
   "cv_archetypes": [
     {
       "id": "data-science",
       "label": "Data Science",
-      "target_roles": ["Data Science Intern", "Sports Data Intern"],
-      "emphasize": ["Forecasting projects", "Model evaluation"],
-      "variants": [{"id": "data-science-en", "language": "en", "document_url": null}]
+      "target_roles": [
+        "Data Science Intern",
+        "Sports Data Intern"
+      ],
+      "emphasize": [
+        "Forecasting projects",
+        "Model evaluation"
+      ],
+      "variants": [
+        {
+          "id": "data-science-en",
+          "language": "en",
+          "document_url": "cv/data-science-en.docx"
+        }
+      ]
     },
     {
       "id": "backend",
       "label": "Backend Engineering",
-      "target_roles": ["Backend Intern"],
-      "emphasize": ["API development", "Testing"],
-      "variants": [{"id": "backend-en", "language": "en", "document_url": null}]
+      "target_roles": [
+        "Backend Intern"
+      ],
+      "emphasize": [
+        "API development",
+        "Testing"
+      ],
+      "variants": [
+        {
+          "id": "backend-en",
+          "language": "en",
+          "document_url": "cv/backend-en.docx"
+        }
+      ]
     }
   ],
   "applications": [
@@ -70,8 +212,37 @@
       "status": "saved",
       "submitted_at": null,
       "evidence_url": null,
-      "next_action": "Apply",
+      "next_action": "Tailor the project summary",
+      "follow_up_at": null,
+      "updated_at": "2026-12-07T14:00:00Z"
+    },
+    {
+      "job_id": "pinetrack:pt-10",
+      "status": "interviewing",
+      "submitted_at": "2026-12-08",
+      "updated_at": "2026-12-16T16:15:00Z",
+      "evidence_url": null,
+      "next_action": "Prepare a walkthrough of the booking API",
+      "follow_up_at": "2027-01-05"
+    },
+    {
+      "job_id": "grovemetrics:gm-29",
+      "status": "applied",
+      "submitted_at": "2026-12-08",
+      "updated_at": "2026-12-16T16:15:00Z",
+      "evidence_url": null,
+      "next_action": "Follow up with recruiting",
+      "follow_up_at": "2027-01-12"
+    },
+    {
+      "job_id": "birchrun:br-15",
+      "status": "rejected",
+      "submitted_at": "2026-12-08",
+      "updated_at": "2026-12-16T16:15:00Z",
+      "evidence_url": null,
+      "next_action": null,
       "follow_up_at": null
     }
-  ]
+  ],
+  "last_sync_at": "2026-12-19T12:00:00Z"
 }
