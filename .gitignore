@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.pyc
+/profile.md
+/tracker*.json
+/dashboard.html
+/job-search/
+/cv/
+/drafts/
+/skills/job-search/demo/

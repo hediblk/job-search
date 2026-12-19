@@ -1,0 +1,14 @@
+{
+  "name": "hediblk-jobs",
+  "owner": {
+    "name": "hediblk"
+  },
+  "plugins": [
+    {
+      "name": "job-search",
+      "source": "./",
+      "description": "Find verified openings, tailor applications and track the next step in a private job search."
+    }
+  ],
+  "description": "Tools for a private job search."
+}
