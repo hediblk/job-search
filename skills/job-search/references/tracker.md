@@ -1,36 +1,43 @@
 # Private records
 
-Use one writable source per search. Default to `~/.job-search/profile.md` and `~/.job-search/tracker.json` outside any repository. Keep originals and variants in `cv/` and drafts in `drafts/` there. Use the same folder on every run, including scheduled runs. If the applicant opts out of storage, return changes in chat only.
+Use one writable source per search. Default to `~/.job-search/profile.md` and `~/.job-search/tracker.json` outside any repository. Keep originals and variants in `cv/` and drafts in `drafts/` there. Use the same folder for scheduled runs. If the applicant opts out of storage, return changes in chat only.
 
 ## Local workflow
 
-Run these commands from the skill folder with Python 3.9+ and no packages. Append `--home "/path/to/private/folder"` to any command for a custom location.
+Run commands from the skill folder with Python 3.9+ and no packages. On Windows use `py -3` if needed. Append `--home "/path/to/private/folder"` to every command for a custom location.
 
-- `python3 scripts/tracker.py init` creates missing files and folders without resetting existing records. Complete the profile as described in [setup](init.md).
-- Read current JSON before editing. Merge by key, preserving manual edits and history. Stage changes in a private temporary file in the same folder. Run `python3 scripts/tracker.py check --input "/path/to/candidate.json"`. After success, confirm the original has not changed and replace it atomically. If it changed, reread and merge again. Never reset an invalid tracker.
-- `python3 scripts/tracker.py render` checks the saved file and refreshes `dashboard.html`. Run after a successful scan, sync or edit unless disabled. Report if the snapshot is stale. The dashboard is read-only and contains private records. Keep it local.
+1. Run `python3 scripts/tracker.py init` once. It creates missing files without resetting records. Complete the profile as described in [setup](init.md).
+2. Before editing, run `python3 scripts/tracker.py check` and retain the printed revision. Read the current JSON. Merge by key, preserving manual edits and history. Write the complete candidate to a new private temporary file in the same folder.
+3. Run `python3 scripts/tracker.py apply --input "/path/to/candidate.json" --expected REVISION` with the original revision. This checks the candidate, keeps one previous copy in `tracker.previous.json` and replaces the tracker atomically. If the revision changed, reread and merge again. Never substitute a fresh revision without redoing the merge. Remove the temporary candidate after success. If validation fails, report and resolve the specific problem. Never reset a tracker or discard conflicting records.
+4. Run `python3 scripts/tracker.py render` after a successful scan, sync or edit unless disabled. Report if the snapshot is stale. Keep `dashboard.html` and the backup private. For recovery, compare the backup with the current tracker and confirm any reversal with the applicant first.
 
-Without Python, create the same files manually. Start with the empty object below. Open [dashboard.html](../assets/dashboard.html) and choose the JSON file each time. The page reads it in the browser. Without file access, return the shortlist and upcoming actions in chat.
+Without Python, create the same files manually. Read and compare before each write, keep a private backup and avoid concurrent edits. Open [dashboard.html](../assets/dashboard.html) and choose the JSON file each time. Without file access, return the shortlist and upcoming actions in chat.
 
 ```json
 {"schema_version":1,"last_sync_at":null,"watchlist":[],"postings":[],"cv_archetypes":[],"applications":[]}
 ```
 
-## Version 1
+## Match records
 
-See the [fictional tracker](../assets/example-dashboard.json). Use null for unknown values, ISO dates for calendar days and ISO timestamps with offsets for instants. Preserve date-only deadlines without inventing midnight. Keep `last_sync_at` null until a complete authorized inbox sync succeeds. Watchlist entries are public careers URLs.
+- For each new board listing use `posting_key` from the helper as `id`, such as `greenhouse:stripe:8138044`. For other verified postings use the canonical URL. Store public HTTPS links only. Strip tracking and session parameters. Keep job identifiers such as `gh_jid`.
+- Look up both the scoped posting key and canonical URL before adding a record. Preserve existing IDs and application links when adding a posting key to an older record. If the matches conflict, pause that update and report it. Never merge by title or requisition alone. Multiple posts can share one requisition, and placeholders such as "See Opening ID" mean unknown.
+- For an applicant-confirmed past submission without a listing, assign a unique local ID such as `import:001`. Use posting status `unknown`, an unstated deadline and null URL, fit and verification time when unavailable. Include the application in the same update. Link a verified listing later only after an unambiguous match.
+
+## Version 1 fields
+
+See the [fictional tracker](../assets/example-dashboard.json). Use null for unknown values. Use `YYYY-MM-DD` for calendar dates and `2027-01-06T14:00:00-05:00` or `2027-01-06T19:00:00Z` for instants. Keep date-only deadlines as dates. Keep `last_sync_at` null until an authorized inbox sync succeeds. Watchlist entries are public careers URLs.
 
 | Collection | Fields and rules |
 | --- | --- |
-| postings | `id`, `employer`, `title`, `location`, `work_mode` (remote, hybrid, on-site), `seniority`, `salary` (quoted range, currency and period), `source` (discovery URL or board), `official_url`, `requisition_id`, `posted_at`, `verified_at`, `start`, `status` (open or closed), `closure_evidence`, `deadline`, `fit`, `cv_id`, `next_action` |
+| postings | `id`, `posting_key`, `employer`, `title`, `location` (all relevant locations in one string), `work_mode` (remote, hybrid, on-site), `seniority`, `salary` (quoted range, currency and period), `source`, `official_url`, `requisition_id`, `posted_at`, `verified_at`, `start`, `status` (open, closed or unknown for imports), `closure_evidence`, `deadline`, `fit`, `cv_id`, `next_action` |
 | deadline | `status` is published with `at`, or rolling or unstated with `at` null. Use rolling only if explicit. If a time lacks a timezone, preserve the quoted time in the action and flag it. |
-| fit | `tier` is top fit, good fit or needs clarification. Give a specific `reason`. |
-| cv_archetypes | `id`, `label`, `target_roles` and `emphasize` lists, `variants` list. Each variant has a unique `id`, `language` and `document_url` (private URL or relative file path). A posting's `cv_id` references a variant or is null. |
-| applications | One per `job_id`. Use `status` (saved, applied, interviewing, offer, rejected, withdrawn or no response), `submitted_at`, `updated_at`, `evidence_url` (private message link or reference), `next_action`, `follow_up_at`. No response requires applicant confirmation. |
+| fit | `tier` is top fit, good fit or needs clarification. Give a specific `reason`. For a past application without evidence to rate fit, leave the whole fit null. |
+| cv_archetypes | `id`, `label`, `target_roles` and `emphasize` lists, `variants` list. Each variant has a unique `id`, `language` and `document_url` (private URL or relative file path). A posting's `cv_id` is a recommendation. |
+| applications | One per `job_id`. Use `status` (saved, dismissed, applied, interviewing, offer, rejected, withdrawn or no response), `submitted_at`, `submitted_cv_id`, `cover_letter_ref`, `updated_at`, `evidence_url` (private message link or reference), `next_action`, `interview_at`, `follow_up_at` and optional `dismissal_reason`. |
 
-Use a stable employer slug plus requisition ID, or the canonical posting URL when unavailable. Store only public HTTPS links without credentials or session tokens. Strip tracking parameters only, keeping identifiers such as `gh_jid`. Look up both keys first. Reuse the original ID even when a requisition later appears. Do not merge on title alone. Preserve submitted CV references. Do not delete applications when postings close.
+Only record the confirmed variant actually sent in `submitted_cv_id`. Keep its file and private letter reference unchanged. On older records, ask which version was sent when needed. Never guess from the recommendation. Set `dismissed` only on request for a job the applicant has not applied to. Preserve it until explicitly restored to saved. No response requires applicant confirmation.
 
-Show open jobs with no application or only a saved one as opportunities. Include their published deadlines and dated follow-ups on active applications in Upcoming, earliest first, including overdue actions. A closed posting can still have an interview. Keep rejected, withdrawn and no response records out of the action list. Review elapsed deadlines before recommending an application.
+Show open jobs with no application or only a saved one as opportunities. Upcoming counts each deadline, interview and follow-up separately in date order. Keep saved reminders and overdue actions. A closed posting can still have an interview. Omit dismissed, rejected, withdrawn and no response records from Upcoming. Keep their history.
 
 ## Optional private Sheet
 

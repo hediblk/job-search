@@ -15,7 +15,7 @@ Start with the requested task. For a one-off draft or review, use the material p
 | Draft letters, answers, outreach or interview prep | [prepare](references/prepare.md) |
 | Reconcile messages, applications and deadlines | [sync](references/sync.md) |
 | Set reminders and recurring runs | [schedule](references/schedule.md) |
-| Read or change records, refresh a dashboard | [tracker](references/tracker.md) |
+| Import past applications, dismiss or restore a job, update records or refresh a dashboard | [tracker](references/tracker.md) |
 
 Resolve bundled paths relative to this SKILL.md. Use only tools available to this session. Report missing access and what was actually checked. Never invent openings, qualifications, application activity or scheduled runs.
 

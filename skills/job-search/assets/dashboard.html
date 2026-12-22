@@ -19,7 +19,7 @@ button,select{cursor:pointer}
 button:hover,select:hover{border-color:var(--green)}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #328074;outline-offset:3px}
 #load{font-weight:600;font-size:14px}
-nav{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:34px}
+nav{margin-top:18px;display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:34px}
 nav button{text-align:left;padding:16px 20px;border-radius:14px;font-size:15px;font-weight:500}
 nav button[aria-pressed=true]{color:white;background:var(--green);border-color:var(--green)}
 strong{display:block;font-size:32px;line-height:1.25;font-weight:550;font-variant-numeric:tabular-nums}
@@ -61,7 +61,7 @@ Job search
 <button id="load">Open tracker file</button>
 <input type="file" id="file" hidden accept=".json,application/json" aria-label="Tracker JSON">
 </header>
-<h1>My search</h1>
+<h1>My search</h1><p id="freshness" class="meta"></p>
 <nav aria-label="View"></nav>
 <div class="tools">
 <input type="search" id="query" aria-label="Search jobs" placeholder="Search roles, companies or locations">
@@ -83,8 +83,10 @@ Job search
 const $ = id => document.getElementById(id);
 const tiers = ["top fit","good fit","needs clarification"];
 const views = ["Open roles","Applications","Upcoming","Archive"];
-const terminal = ["rejected","withdrawn","no response"];
-let selected = 0, rows = [], loaded = false;
+const terminal = ["dismissed","rejected","withdrawn","no response"];
+const statuses = [...terminal,"saved","applied","interviewing","offer"];
+const appFields = new Set("job_id status submitted_at updated_at evidence_url next_action follow_up_at interview_at submitted_cv_id cover_letter_ref dismissal_reason".split(" "));
+let selected = 0, viewsData = [[],[],[],[]], loaded = false, demoTime = null;
 function add(parent, tag, text, css) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -92,69 +94,150 @@ function add(parent, tag, text, css) {
   parent.append(node);
   return node;
 }
-function parseDate(raw) {
-  if (!raw) return Infinity;
-  // A date-only deadline stays on the stated calendar day even west of UTC.
-  const time = Date.parse(raw.length === 10 ? raw + "T23:59:59.999" : raw);
-  if (!Number.isFinite(time)) throw Error();
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+function dateValue(raw, field, instant=false) {
+  if (raw == null) return null;
+  const day = typeof raw === "string" && raw.length === 10;
+  const format = /^\d{4}-\d\d-\d\d(T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{3}(\d{3})?)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/;
+  const message = "Invalid date or missing timezone in "+field;
+  check(typeof raw === "string" && format.test(raw) && !(instant && day),message);
+  const calendar = new Date(raw.slice(0,10)+"T00:00:00Z");
+  check(Number.isFinite(+calendar) && calendar.toISOString().slice(0,10) === raw.slice(0,10), message);
+  const time = Date.parse(day ? raw+"T23:59:59.999" : raw);
+  check(Number.isFinite(time),message);
   return time;
 }
-function load(data) {
-  if (data.schema_version !== 1 || !Array.isArray(data.applications)) throw Error();
-  const apps = new Map(data.applications.map(a => [a.job_id,a]));
-  const next = data.postings.map(job => {
-    const app = apps.get(job.id);
-    if (!job.title || !job.employer || !job.deadline || !tiers.includes(job.fit.tier)) throw Error();
-    const active = app && app.status !== "saved";
-    const group = active ? (terminal.includes(app.status) ? 3 : 1) : (job.status === "open" ? 0 : 3);
-    const raw = active ? app.follow_up_at : job.deadline.at;
-    return {job,app,group,raw,time:parseDate(raw),rank:tiers.indexOf(job.fit.tier)};
+function formatDate(raw) {
+  return new Date(dateValue(raw,"date")).toLocaleString(undefined,{
+    dateStyle:"medium",timeStyle:raw.length === 10 ? undefined : "short"
   });
-  rows = next;
+}
+function publicLink(raw) {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    for (const name of url.searchParams.keys()) {
+      if (/^(token|access_token|session|sessionid|signature|auth)$/i.test(name)) return null;
+    }
+    return url;
+  } catch { return null; }
+}
+function load(data, embedded=false) {
+  check(data?.schema_version === 1 && Array.isArray(data.applications) && Array.isArray(data.postings),
+    "Choose a version 1 job tracker in JSON format.");
+  const apps = new Map(), ids = new Set(), urls = new Set(), postingKeys = new Set();
+  const next = [[],[],[],[]];
+  for (const app of data.applications) {
+    const id = app.job_id;
+    check(id && !apps.has(id),"Missing or duplicate application ID "+id);
+    check(statuses.includes(app.status),"Invalid application status for "+id);
+    for (const key of Object.keys(app)) check(appFields.has(key),"Unknown application field "+key+" for "+id);
+    for (const field of ["submitted_at","updated_at","follow_up_at","interview_at"]) {
+      dateValue(app[field],id+"."+field,field==="interview_at");
+    }
+    check(!["saved","dismissed"].includes(app.status) || (!app.interview_at && !app.submitted_cv_id),
+      "Check submission status for "+id);
+    apps.set(id,app);
+  }
+  for (const job of data.postings) {
+    const id = job.id;
+    check(typeof id === "string" && id.trim() && !ids.has(id),"Missing or duplicate posting ID "+id);
+    ids.add(id);
+    const app = apps.get(id);
+    const submitted = app && !["saved","dismissed"].includes(app.status);
+    check(typeof job.title === "string" && job.title.trim() && typeof job.employer === "string" &&
+      job.employer.trim() && job.deadline,"Missing title, employer or deadline for "+id);
+    check(["open","closed"].includes(job.status) || (submitted && job.status === "unknown"),
+      "Invalid posting status for "+id);
+    const link = publicLink(job.official_url);
+    check(link || (submitted && job.status !== "open" && job.official_url == null),"Check official URL for "+id);
+    if (link) {
+      const normalized = new URL(link);
+      for (const name of [...normalized.searchParams.keys()]) {
+        if (/^(utm_|gh_src$|fbclid$|gclid$)/i.test(name)) normalized.searchParams.delete(name);
+      }
+      normalized.searchParams.sort();
+      normalized.pathname = normalized.pathname.replace(/\/+$/,"");
+      check(!urls.has(normalized.href),"Duplicate posting URL for "+id);
+      urls.add(normalized.href);
+    }
+    if (job.posting_key != null) {
+      check(!postingKeys.has(job.posting_key),"Duplicate posting key for "+id);
+      postingKeys.add(job.posting_key);
+    }
+    check((submitted && job.fit == null) || (tiers.includes(job.fit?.tier) && job.fit.reason),
+      "Invalid fit for "+id);
+    check(["rolling","unstated","published"].includes(job.deadline.status) &&
+      (job.deadline.status === "published") === (job.deadline.at != null),"Invalid deadline for "+id);
+    dateValue(job.verified_at,id+".verified_at",true);
+    const deadline = dateValue(job.deadline.at,id+".deadline.at");
+    const group = terminal.includes(app?.status) ? 3 : submitted ? 1 : job.status === "open" ? 0 : 3;
+    const events = [];
+    if (group === 0 && deadline != null) events.push({label:"Deadline",raw:job.deadline.at,time:deadline});
+    if (group === 1 && app.interview_at) events.push({label:"Interview",raw:app.interview_at,time:dateValue(app.interview_at,id)});
+    if (group !== 3 && app?.follow_up_at) events.push({label:"Follow-up",raw:app.follow_up_at,time:dateValue(app.follow_up_at,id)});
+    events.sort((a,b) => a.time-b.time);
+    const row = {job,app,group,link,submitted,events,time:events[0]?.time ?? Infinity,
+      rank:job.fit ? tiers.indexOf(job.fit.tier) : tiers.length};
+    next[group].push(row);
+    for (const event of events) next[2].push({...row,events:[event],time:event.time});
+  }
+  for (const id of apps.keys()) check(ids.has(id),"Application has no matching posting for "+id);
+  const details = [];
+  const demo = embedded ? dateValue(data.demo_at,"demo_at",true) : null;
+  if (demo) details.push("Fictional demo as of "+formatDate(data.demo_at));
+  else if (embedded && data.generated_at) details.push("Snapshot "+formatDate(data.generated_at));
+  else details.push("Opened "+new Date().toLocaleString());
+  if (data.last_sync_at != null) {
+    dateValue(data.last_sync_at,"last_sync_at",true);
+    details.push("Inbox synced "+formatDate(data.last_sync_at));
+  }
+  $("freshness").textContent = details.join(" · ");
+  demoTime = demo;
+  viewsData = next;
   loaded = true;
   selected = 0;
   $("query").value = $("filter").value = $("error").textContent = "";
   draw();
 }
-function card({job,app,raw,time,group}) {
+function card({job,app,group,link,submitted,events}) {
   const el = add($("rows"),"article");
   const top = add(el,"div",null,"top");
-  const h = add(top,"h2",job.title);
-  try {
-    const url = new URL(job.official_url);
-    if (url.protocol === "https:" && !url.username && !url.password) {
-      h.textContent = "";
-      const link = add(h,"a",job.title);
-      link.href = url.href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.title = url.hostname;
-    }
-  } catch {}
-  const label = group === 0 ? job.fit.tier : (group === 3 && app?.status === "saved" ? "closed" : app?.status || job.status);
+  const h = add(top,"h2",link ? null : job.title);
+  if (link) {
+    const anchor = add(h,"a",job.title);
+    anchor.href = link.href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    anchor.title = link.hostname;
+  }
+  const label = group === 0 ? job.fit.tier : (app?.status === "saved" ? "closed" : app?.status || job.status);
   add(top,"span",label,"pill").dataset.tier = label;
   const meta = add(el,"div",null,"meta");
-  for (const value of [job.employer,job.location,job.work_mode,job.salary,job.cv_id && "CV · "+job.cv_id]) {
+  const cv = submitted ? "Sent CV · "+(app.submitted_cv_id || "Unconfirmed") : job.cv_id && "CV · "+job.cv_id;
+  const verified = job.verified_at ? "Checked "+formatDate(job.verified_at) : "Verification date unknown";
+  for (const value of [job.employer,job.location,job.work_mode,job.salary,cv,verified]) {
     if (value) add(meta,"span",value);
   }
-  add(el,"p",job.fit.reason);
+  if (job.fit) add(el,"p",job.fit.reason);
   if (group === 3) return;
   const bottom = add(el,"div",null,"bottom");
-  const late = time < Date.now();
-  const action = late && group === 0 ? "Verify whether applications are still open" :
+  const now = demoTime ?? Date.now();
+  const expired = group === 0 && job.deadline.at && dateValue(job.deadline.at,job.id) < now;
+  const action = expired ? "Verify whether applications are still open" :
     app?.next_action || (group === 0 && job.next_action) || "Review next step";
   add(bottom,"span",action);
-  let date = group === 1 ? "No follow-up set" : "Deadline "+job.deadline.status;
-  if (raw) {
-    const when = new Date(time).toLocaleString(undefined, {
-      dateStyle:"medium",timeStyle:raw.length === 10 ? undefined : "short"
-    });
-    date = (group === 1 ? "Follow-up" : "Deadline") + " · " + when + (late ? " · Past due" : "");
+  const dates = add(bottom,"div");
+  for (const event of events) {
+    const late = event.time < now;
+    const suffix = !late ? "" : event.label === "Interview" ? " · Past" : " · Past due";
+    add(dates,"div",event.label+" · "+formatDate(event.raw)+suffix,late ? "date late" : "date");
   }
-  add(bottom,"span",date,late ? "date late" : "date");
-}
-function inView(row,index) {
-  return index === 2 ? row.group !== 3 && !!row.raw : row.group === index;
+  if (group === 0 && !job.deadline.at && selected !== 2) add(dates,"div","Deadline "+job.deadline.status,"date");
+  if (group === 1 && !events.length) add(dates,"div","No date set","date");
 }
 const buttons = views.map((label,i) => {
   const button = add(document.querySelector("nav"),"button",label);
@@ -165,11 +248,11 @@ const buttons = views.map((label,i) => {
 function draw() {
   buttons.forEach((button,i) => {
     button.setAttribute("aria-pressed",String(selected === i));
-    button.querySelector("strong").textContent = rows.filter(r => inView(r,i)).length;
+    button.querySelector("strong").textContent = viewsData[i].length;
   });
   const query = $("query").value.trim().toLowerCase();
   const tier = $("filter").value;
-  const results = rows.filter(r => inView(r,selected) && (!tier || r.job.fit.tier === tier) &&
+  const results = viewsData[selected].filter(r => (!tier || r.job.fit?.tier === tier) &&
     [r.job.title,r.job.employer,r.job.location,r.job.work_mode,r.app?.status].join(" ").toLowerCase().includes(query));
   results.sort((a,b) => {
     const company = a.job.employer.localeCompare(b.job.employer);
@@ -177,23 +260,30 @@ function draw() {
     if ($("order").value === "fit" && a.rank !== b.rank) return a.rank - b.rank;
     return a.time - b.time || a.rank - b.rank || company;
   });
-  $("count").textContent = loaded ? results.length+" "+(results.length === 1 ? "result" : "results") : "";
+  $("count").textContent = loaded ? results.length+" "+(selected === 2 ? "event" : "result")+(results.length === 1 ? "" : "s") : "";
   $("rows").replaceChildren();
   results.forEach(card);
   if (!results.length) add($("rows"),"p",!loaded ? "Open your tracker.json file to see your jobs. It stays on this device." :
     query || tier ? "No matches. Try clearing the search or fit filter." : "No jobs in this view.");
+}
+function reportError(error) {
+  $("error").textContent = "Could not open tracker. "+(error instanceof SyntaxError ? "Check the JSON format." : error.message)
+    +(loaded ? " Still showing the previous file." : "");
 }
 $("load").onclick = () => $("file").click();
 $("file").onchange = async event => {
   const file = event.target.files[0];
   if (!file) return;
   try { load(JSON.parse(await file.text())); }
-  catch { $("error").textContent = "Could not open this file. Choose a version 1 job tracker in JSON format."; }
+  catch (error) { reportError(error); }
   event.target.value = "";
 };
 for (const id of ["query","filter","order"]) $(id).oninput = draw;
-const embedded = JSON.parse($("snapshot").textContent);
-if (embedded) load(embedded); else draw();
+draw();
+try {
+  const embedded = JSON.parse($("snapshot").textContent);
+  if (embedded) load(embedded,true);
+} catch (error) { reportError(error); }
 </script>
 </body>
 </html>

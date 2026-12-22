@@ -1,6 +1,6 @@
 {
   "name": "job-search",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Find verified openings, tailor resumes and cover letters, and track applications with an offline dashboard.",
   "author": { "name": "hediblk" },
   "homepage": "https://github.com/hediblk/job-search",

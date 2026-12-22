@@ -65,3 +65,61 @@ class PrivateTracker(unittest.TestCase):
         data = json.loads(page.split('id="snapshot">')[1].split("</script>")[0])
         self.assertEqual(data["postings"][0]["title"], title)
         self.assertEqual(len(data["applications"]), len(self.sample["applications"]))
+
+
+class Discovery(unittest.TestCase):
+    def test_placeholder_requisitions_and_intern_titles(self):
+        jobs = [dict(id=i, title=title, absolute_url=f"https://example.com/?gh_jid={i}",
+                     requisition_id="See Opening ID") for i, title in enumerate(
+                         ["Data Intern", "Engineering Internship", "Internal Audit", "International Sales"])]
+        rows = list(boards.leads("greenhouse", {"jobs": jobs}, ["intern"], "example"))
+        self.assertEqual([r["posting_key"] for r in rows], ["greenhouse:example:0", "greenhouse:example:1"])
+        self.assertTrue(all(r["requisition_id"] is None for r in rows))
+
+    def test_secondary_locations_and_workplace(self):
+        job = dict(id="12", title="Developer", jobUrl="https://example.com/jobs/12",
+                   location="US", secondaryLocations=[{"location": "Canada"}],
+                   workplaceType="Remote", isRemote=True, publishedAt="2026-12-12T14:00:00Z")
+        row, = boards.leads("ashby", {"jobs": [job]}, None, "example")
+        self.assertEqual(row["locations"], ["US", "Canada"])
+        self.assertTrue(row["is_remote"])
+        self.assertEqual(row["posted_at"], job["publishedAt"])
+
+
+class ApplicationHistory(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads((SKILL / "assets/example-dashboard.json").read_text(encoding="utf-8"))
+
+    def test_import_and_dismissal(self):
+        self.data["postings"][3].update(status="unknown", official_url=None, fit=None)
+        self.data["applications"][0]["status"] = "dismissed"
+        tracker.validate(self.data)
+
+    def test_invalid_dates_typos_and_duplicate_listings(self):
+        app = self.data["applications"][1]
+        for field, value in [("followup_at", "2027-01-12"), ("interview_at", "2027-01-12T10Z"),
+                             ("submitted_cv_id", "nonexistent")]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                tracker.validate({**self.data, "applications": [{**app, field: value}]})
+        jobs = self.data["postings"]
+        jobs[1]["official_url"] = jobs[0]["official_url"] + "?utm_source=board"
+        with self.assertRaisesRegex(ValueError, "duplicate official_url"):
+            tracker.validate(self.data)
+
+    def test_commit_preserves_previous_version_and_rejects_stale_or_changed_submissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            source = home / "tracker.json"
+            original = json.dumps(self.data).encode()
+            source.write_bytes(original)
+            self.data["postings"][3]["cv_id"] = "data-science-en"
+            tracker.apply(home, self.data, tracker.revision(original))
+            self.assertEqual((home / "tracker.previous.json").read_bytes(), original)
+            current = source.read_bytes()
+            self.assertEqual(json.loads(current)["applications"][1]["submitted_cv_id"], "backend-en")
+            with self.assertRaisesRegex(ValueError, "Tracker changed"):
+                tracker.apply(home, self.data, tracker.revision(original))
+            self.data["applications"][1]["submitted_cv_id"] = "data-science-en"
+            with self.assertRaisesRegex(ValueError, "changed submitted_cv_id"):
+                tracker.apply(home, self.data, tracker.revision(current))
+            self.assertEqual(source.read_bytes(), current)

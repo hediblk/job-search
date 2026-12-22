@@ -223,7 +223,9 @@
       "updated_at": "2026-12-16T16:15:00Z",
       "evidence_url": null,
       "next_action": "Prepare a walkthrough of the booking API",
-      "follow_up_at": "2027-01-05"
+      "follow_up_at": "2027-01-05",
+      "submitted_cv_id": "backend-en",
+      "interview_at": "2027-01-06T14:00:00-05:00"
     },
     {
       "job_id": "grovemetrics:gm-29",
@@ -232,7 +234,8 @@
       "updated_at": "2026-12-16T16:15:00Z",
       "evidence_url": null,
       "next_action": "Follow up with recruiting",
-      "follow_up_at": "2027-01-12"
+      "follow_up_at": "2027-01-12",
+      "submitted_cv_id": "backend-en"
     },
     {
       "job_id": "birchrun:br-15",
@@ -241,7 +244,8 @@
       "updated_at": "2026-12-16T16:15:00Z",
       "evidence_url": null,
       "next_action": null,
-      "follow_up_at": null
+      "follow_up_at": null,
+      "submitted_cv_id": "backend-en"
     }
   ],
   "last_sync_at": "2026-12-19T12:00:00Z"

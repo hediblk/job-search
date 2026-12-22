@@ -11,7 +11,9 @@ Load the profile, [tracker](tracker.md), CV index and existing applications. Est
 
 ## Read public boards
 
-When Python and network access are available, run `python3 scripts/boards.py greenhouse BOARD --match analyst` from the skill folder. Replace BOARD with the verified public slug. Use `lever`, `lever-eu` or `ashby` for the other providers. Omit `--match` for all listed titles or repeat it for alternatives. The helper returns leads only, never writes records and receives no applicant details. Open matching URLs to verify the actual requirements.
+When Python and network access are available, run `python3 scripts/boards.py greenhouse BOARD --match analyst` from the skill folder. Replace BOARD with the verified public slug. Use `lever`, `lever-eu` or `ashby` for the other providers. Omit `--match` for all listed titles or repeat it for alternatives. The helper returns leads only, never writes records and receives no applicant details. The term `intern` finds interns and internships without matching Internal Audit. Add co-op, placement or local terms separately.
+
+Check every entry in `locations` and the country, workplace and remote fields. Never exclude on the primary location alone. Open the listing to verify eligibility. Preserve `posting_key` and check the canonical URL against older records. A requisition can cover several postings. Treat `created_at` as a creation date only. Use `posted_at` for publication dates when available.
 
 Without the script, issue public GET requests or browse the same boards.
 
@@ -31,4 +33,4 @@ Without the script, issue public GET requests or browse the same boards.
 
 ## Report
 
-[Upsert records and refresh the dashboard](tracker.md). Suppress submitted and terminal applications from new recommendations. Group new top fits first, then good fits and open questions. Within groups prioritize approaching published deadlines, then recent postings. Show the link, location, evidence, relevant gap, deadline, exact CV variant and next action. Call out deadlines within seven days separately. Report sources checked, skipped sources and any uncertain closures, even with zero matches. See the [example](../assets/example-shortlist.md).
+[Upsert records and refresh the dashboard](tracker.md). Suppress dismissed jobs and all submitted or terminal applications from new recommendations. Group new top fits first, then good fits and open questions. Within groups prioritize approaching published deadlines, then recent postings. Show the link, location, evidence, relevant gap, deadline, exact CV variant and next action. Call out deadlines within seven days separately. Report sources checked, skipped sources and any uncertain closures, even with zero matches. See the [example](../assets/example-shortlist.md).
