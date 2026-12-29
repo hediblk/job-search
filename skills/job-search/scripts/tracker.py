@@ -1,6 +1,6 @@
 """Create, check, update, recover and render a private job search tracker."""
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import date, datetime, timezone
 import hashlib
 import json
@@ -246,7 +246,8 @@ def check_update(source, candidate, expected):
     original = source.read_bytes()
     require(revision(original) == expected, "Tracker changed. Reread and merge before retrying.")
     prior = read_tracker(original)
-    require_schema(prior)
+    # Only rotate a tracker that could itself be restored with recover.
+    checked_bytes(prior)
     for name, key in (("postings", "id"), ("applications", "job_id")):
         require(unique_ids(prior[name], key) <= unique_ids(candidate[name], key),
                 f"Refusing to drop existing {name}")
@@ -318,18 +319,24 @@ def apply(home, candidate, expected):
         original, prior, payload = check_update(source, candidate, expected)
         if candidate == prior:
             return
-        with staged_file(home, payload) as replacement:
-            previous = read_optional(backup)
-            atomic_write(backup, original)
+        previous = read_optional(backup)
+        with staged_file(home, payload) as replacement, staged_file(home, original) as snapshot:
+            changed = "Backup changed. Review tracker.previous.json before retrying."
+            require(read_optional(backup) == previous, changed)
+            snapshot.replace(backup)
             try:
+                require(read_optional(backup) == original, changed)
                 require(source.read_bytes() == original, "Tracker changed. Reread and merge.")
                 replacement.replace(source)
             except (OSError, ValueError):
-                # A failed install must not consume the one recovery copy.
+                # Roll back only our own backup, never another editor's changes.
                 if previous is None:
-                    backup.unlink(missing_ok=True)
+                    if read_optional(backup) == original:
+                        backup.unlink(missing_ok=True)
                 else:
-                    atomic_write(backup, previous)
+                    with staged_file(home, previous) as rollback:
+                        if read_optional(backup) == original:
+                            rollback.replace(backup)
                 raise
 
 
@@ -372,14 +379,18 @@ def recover(home, confirm=None):
         stale = "Recovery files changed. Review them with recover again."
         require(confirm == token, stale)
         result = "Restored tracker.json. Kept tracker.previous.json."
-        with staged_file(home, saved) as replacement:
+        with staged_file(home, saved) as replacement, ExitStack() as cleanup:
             if original is not None:
                 with tempfile.NamedTemporaryFile(dir=home, prefix="tracker.damaged-",
                                                  suffix=".json", delete=False) as copy:
+                    damaged = Path(copy.name)
+                    cleanup.callback(damaged.unlink, missing_ok=True)
                     copy.write(original)
-                result += f" Saved damaged file as {Path(copy.name).name}."
-            require(read_optional(source) == original and read_optional(backup) == saved, stale)
+                result += f" Saved damaged file as {damaged.name}."
+            # Check the target last so edits made while reading the backup survive.
+            require(read_optional(backup) == saved and read_optional(source) == original, stale)
             replacement.replace(source)
+            cleanup.pop_all()  # Keep the damaged copy only after a successful restore.
         return result
 
 

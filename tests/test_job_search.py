@@ -216,6 +216,26 @@ class ApplicationHistory(unittest.TestCase):
         tracker.apply(home, self.data, revision)
         self.assertEqual(tracker.revision(backup.read_bytes()), revision)
 
+    def test_failed_install_does_not_undo_another_backup_edit(self):
+        home, revision = self.workspace()
+        source = home / "tracker.json"
+        backup = home / "tracker.previous.json"
+        backup.write_bytes(b"previous version")
+        self.data["postings"][0]["title"] = "New title"
+        replace = Path.replace
+
+        def competing_edit(temp, target):
+            if target == source:
+                backup.write_bytes(b"other editor")
+                raise PermissionError("blocked")
+            return replace(temp, target)
+
+        with patch.object(Path, "replace", competing_edit), self.assertRaises(PermissionError):
+            tracker.apply(home, self.data, revision)
+        self.assertEqual(backup.read_bytes(), b"other editor")
+        self.assertEqual(tracker.revision(source.read_bytes()), revision)
+        self.assertEqual(set(home.iterdir()), {source, backup})
+
     def test_import_and_dismissal(self):
         self.data["postings"][3].update(status="unknown", official_url=None, fit=None)
         self.data["applications"][0]["status"] = "dismissed"
@@ -295,6 +315,84 @@ class Recovery(unittest.TestCase):
         damaged, = self.home.glob("tracker.damaged-*.json")
         self.assertIn(damaged.name, result)
         self.assertEqual(self.files(), {self.source.name: self.sample, self.backup.name: self.sample,
+                                        damaged.name: broken})
+
+    def test_update_cannot_rotate_damaged_tracker_over_valid_backup(self):
+        candidate = json.loads(self.sample)
+        damaged = json.dumps({**candidate, "watchlist": None}).encode()
+        self.source.write_bytes(damaged)
+        before = self.files()
+        for command in (tracker.preview, tracker.apply):
+            with self.subTest(command=command.__name__), self.assertRaisesRegex(ValueError, "watchlist"):
+                command(self.home, candidate, tracker.revision(damaged))
+            self.assertEqual(self.files(), before)
+
+    def test_failed_restore_leaves_no_unreported_damaged_copy(self):
+        self.source.write_bytes(b"truncated")
+        token = tracker.recover(self.home).split("--confirm ")[1]
+        before = self.files()
+        with patch.object(Path, "replace", side_effect=PermissionError("blocked")):
+            with self.assertRaisesRegex(PermissionError, "blocked"):
+                tracker.recover(self.home, token)
+        self.assertEqual(self.files(), before)
+
+    def test_backup_edit_during_staging_stops_update_and_restore(self):
+        stage = tracker.staged_file
+        edited = self.sample + b"\r\n"
+
+        def competing_edit(home, contents):
+            self.backup.write_bytes(edited)
+            return stage(home, contents)
+
+        candidate = json.loads(self.sample)
+        candidate["postings"][0]["title"] = "New title"
+        self.source.write_bytes(self.sample)
+        with patch.object(tracker, "staged_file", competing_edit):
+            with self.assertRaisesRegex(ValueError, "Backup changed"):
+                tracker.apply(self.home, candidate, tracker.revision(self.sample))
+        self.assertEqual(self.files(), {self.source.name: self.sample, self.backup.name: edited})
+
+        self.source.write_bytes(b"truncated")
+        self.backup.write_bytes(self.sample)
+        token = tracker.recover(self.home).split("--confirm ")[1]
+        with patch.object(tracker, "staged_file", competing_edit):
+            with self.assertRaisesRegex(ValueError, "Recovery files changed"):
+                tracker.recover(self.home, token)
+        self.assertEqual(self.files(), {self.source.name: b"truncated", self.backup.name: edited})
+
+    def test_restore_preserves_tracker_repaired_while_rechecking_backup(self):
+        self.source.write_bytes(b"truncated")
+        token = tracker.recover(self.home).split("--confirm ")[1]
+        repaired = self.sample + b"\r\n"
+        read = tracker.read_optional
+
+        def repair_during_recheck(path):
+            if path == self.backup and any(self.home.glob("tracker.damaged-*.json")):
+                self.source.write_bytes(repaired)
+            return read(path)
+
+        with patch.object(tracker, "read_optional", repair_during_recheck):
+            with self.assertRaisesRegex(ValueError, "Recovery files changed"):
+                tracker.recover(self.home, token)
+        self.assertEqual(self.files(), {self.source.name: repaired, self.backup.name: self.sample})
+
+    def test_apply_and_restore_preserve_original_encoding_and_newlines(self):
+        data = json.loads(self.sample)
+        data["postings"][0]["title"] = "Recherche à Montréal • 東京 🚲"
+        original = json.dumps(data, ensure_ascii=False, indent=2).replace("\n", "\r\n").encode("utf-8-sig")
+        self.source.write_bytes(original)
+        data["postings"][0]["next_action"] = "Résumé\r\nDeuxième ligne"
+        revision = tracker.revision(original)
+        self.assertIn("1 changed", tracker.preview(self.home, data, revision))
+        tracker.apply(self.home, data, revision)
+        self.assertEqual(json.loads(self.source.read_bytes()), data)
+        self.assertEqual(self.backup.read_bytes(), original)
+        broken = b"\xff\xfe\x00"
+        self.source.write_bytes(broken)
+        token = self.recover_cli().split("--confirm ")[1]
+        self.recover_cli("--confirm", token)
+        damaged, = self.home.glob("tracker.damaged-*.json")
+        self.assertEqual(self.files(), {self.source.name: original, self.backup.name: original,
                                         damaged.name: broken})
 
     def test_refuses_wrong_version_healthy_tracker_or_invalid_backup(self):
