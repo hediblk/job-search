@@ -279,21 +279,34 @@ def check_update(source, candidate, expected):
     return original, prior, payload
 
 
+def same_json(left, right):
+    """Ignore object key order, but preserve changes between true and 1 or false and 0."""
+    if left is right:
+        return True
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(same_json(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    return left == right
+
+
 def preview(home, candidate, expected):
     _, prior, _ = check_update(home / "tracker.json", candidate, expected)
-    if prior == candidate:
+    if same_json(prior, candidate):
         return "No changes"
     lines = []
     for name, key in (("postings", "id"), ("applications", "job_id"), ("cv_archetypes", "id")):
         before = {row[key]: row for row in prior[name]}
         after = {row[key]: row for row in candidate[name]}
-        changed = sum(before[k] != after[k] for k in before.keys() & after.keys())
+        changed = sum(not same_json(before[k], after[k]) for k in before.keys() & after.keys())
         added = len(after.keys() - before.keys())
         removed = len(before.keys() - after.keys())
         if added or changed or removed:
             lines.append(f"{name}: {added} added, {changed} changed, {removed} removed")
     for field in ("watchlist", "last_sync_at"):
-        if prior.get(field) != candidate.get(field):
+        if not same_json(prior.get(field), candidate.get(field)):
             lines.append(f"{field} changed")
     return "\n".join(lines) or "Record order or other metadata changed"
 
@@ -317,7 +330,7 @@ def apply(home, candidate, expected):
     backup = home / "tracker.previous.json"
     with update_lock(home):
         original, prior, payload = check_update(source, candidate, expected)
-        if candidate == prior:
+        if same_json(candidate, prior):
             return
         previous = read_optional(backup)
         with staged_file(home, payload) as replacement, staged_file(home, original) as snapshot:

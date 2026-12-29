@@ -119,6 +119,26 @@ class ApplicationHistory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Tracker changed"):
             tracker.preview(home, self.data, revision)
 
+    def test_json_flags_are_distinct_from_counts_but_key_order_is_ignored(self):
+        self.data["postings"][0]["flags"] = [{"remote": True, "other": False}]
+        self.data["watchlist"] = [{"priority": 0}]
+        home, revision = self.workspace()
+        original = (home / "tracker.json").read_bytes()
+        flags = self.data["postings"][0]["flags"]
+        flags[0] = {"other": False, "remote": True}
+        self.assertEqual(tracker.preview(home, self.data, revision), "No changes")
+        tracker.apply(home, self.data, revision)
+        self.assertFalse((home / "tracker.previous.json").exists())
+        flags[0]["remote"] = 1
+        self.data["watchlist"][0]["priority"] = False
+        self.assertEqual(tracker.preview(home, self.data, revision).splitlines(),
+                         ["postings: 0 added, 1 changed, 0 removed", "watchlist changed"])
+        tracker.apply(home, self.data, revision)
+        installed = json.loads((home / "tracker.json").read_bytes())
+        self.assertIs(type(installed["postings"][0]["flags"][0]["remote"]), int)
+        self.assertIs(installed["watchlist"][0]["priority"], False)
+        self.assertEqual((home / "tracker.previous.json").read_bytes(), original)
+
     def test_preview_and_apply_protect_history(self):
         home, revision = self.workspace()
         source = home / "tracker.json"
