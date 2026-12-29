@@ -85,7 +85,11 @@ python3 scripts/tracker.py check
 python3 scripts/tracker.py preview --input ~/.job-search/candidate.json --expected REVISION
 ```
 
-Preview reports change counts without writing a file. It flags stale edits, lost submission history and an earlier inbox sync time. The [update guide](skills/job-search/references/tracker.md) explains how to apply a reviewed candidate and refresh the dashboard.
+Preview reports change counts without writing a file. It flags stale edits, older receipts that would undo a later application stage, lost submission history and an earlier inbox sync time. The [update guide](skills/job-search/references/tracker.md) explains how to apply a reviewed candidate and refresh the dashboard.
+
+## Recover a missing or damaged tracker
+
+Run `python3 scripts/tracker.py recover` to check the local backup and see its record counts. This first step leaves all files untouched. Review the backup privately because the latest edits may be missing. The [recovery guide](skills/job-search/references/tracker.md#recover-from-a-backup) explains how to confirm the restore, keep the damaged copy and check the result. Recovery refuses to replace a valid tracker.
 
 ## What you need
 

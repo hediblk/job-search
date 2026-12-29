@@ -138,7 +138,8 @@ function load(data, embedded=false) {
     for (const field of ["submitted_at","updated_at","follow_up_at","interview_at"]) {
       dateValue(app[field],id+"."+field,field==="interview_at");
     }
-    check(!["saved","dismissed"].includes(app.status) || (!app.interview_at && !app.submitted_cv_id),
+    check(!["saved","dismissed"].includes(app.status) ||
+      (!app.interview_at && !app.submitted_cv_id && !app.submitted_at),
       "Check submission status for "+id);
     apps.set(id,app);
   }

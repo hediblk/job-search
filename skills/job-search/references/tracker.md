@@ -14,11 +14,22 @@ Run commands from the skill folder with Python 3.9+ and no packages. On Windows 
 
 Both commands protect confirmed submission dates, sent CVs, letters and posting keys. They reject a change from a submitted application back to saved or dismissed, and refuse to clear or rewind an existing inbox cursor. Preserve that cursor during manual edits. For duplicate JSON fields, resolve the competing values in the private file before retrying.
 
+Keep the latest evidence time in `updated_at` for submitted applications. Returning a later stage to applied requires newer evidence. When either value is a calendar date, the helper compares the recorded dates. When both are timestamps, it compares the instants including their offsets. If an older receipt fills in a missing submission detail, keep the current status, evidence time and interview schedule.
+
 Without Python, create the same files manually. Read and compare before each write, keep a private backup and avoid concurrent edits. Open [dashboard.html](../assets/dashboard.html) and choose the JSON file each time. Without file access, return the shortlist and upcoming actions in chat.
 
 ```json
 {"schema_version":1,"last_sync_at":null,"watchlist":[],"postings":[],"cv_archetypes":[],"applications":[]}
 ```
+
+## Recover from a backup
+
+If `tracker.json` still passes `check`, compare the two files privately and merge selected changes through the usual preview and apply steps. Only recover a missing or damaged tracker. If the tracker is missing but a backup exists, `init` stops to protect the backup.
+
+1. Run `python3 scripts/tracker.py recover`. This validates `tracker.previous.json` and reports record counts and a confirmation token without writing. Use the same `--home` throughout.
+2. Review the backup and any readable parts of the damaged tracker privately. Explain which recent edits, submissions or inbox progress may be missing. Get the applicant's confirmation before restoring.
+3. Run `python3 scripts/tracker.py recover --confirm TOKEN` with the token from that review. The helper checks both files again under the update lock. If either changed, start the review again. It saves damaged bytes in a private `tracker.damaged-*.json` file and keeps the backup intact.
+4. Run `check`. Reconcile any later changes from the damaged copy or confirmed evidence, then run `render` to refresh the dashboard. Keep an older sync cursor until a complete authorized sync succeeds.
 
 ## Match records
 

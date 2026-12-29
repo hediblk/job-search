@@ -15,7 +15,7 @@ async function test() {
   try {
     execFileSync(process.env.PYTHON || "python3", [path.join(skill,"scripts/tracker.py"),
       "render","--input",sample,"--home",home]);
-    const page = await browser.newPage({timezoneId:"America/Toronto"});
+    const page = await browser.newPage({timezoneId:"America/Toronto",offline:true});
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
@@ -51,6 +51,11 @@ async function test() {
     await tab("Applications");
     assert.equal(await rows.count(),2);
     assert.equal(await rows.first().locator("a").count(),0);
+    data.applications[0].submitted_at = "2026-12-08";
+    await open(data);
+    await page.getByText(/Check submission status/).waitFor();
+    assert.equal(await rows.count(),2);
+    data.applications[0].submitted_at = null;
     data.applications[2].job_id = "unknown";
     await open(data);
     await page.getByText(/no matching posting/).waitFor();

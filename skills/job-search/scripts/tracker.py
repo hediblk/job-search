@@ -1,8 +1,10 @@
-"""Create, check, update and render a private job search tracker."""
+"""Create, check, update, recover and render a private job search tracker."""
 import argparse
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -38,7 +40,13 @@ def read_tracker(contents):
     def invalid_number(value):
         raise ValueError(f"Invalid JSON number: {value}")
 
-    return json.loads(contents, object_pairs_hook=unique_fields, parse_constant=invalid_number)
+    def finite_number(value):
+        number = float(value)
+        require(math.isfinite(number), "JSON number out of range")
+        return number
+
+    return json.loads(contents, object_pairs_hook=unique_fields, parse_constant=invalid_number,
+                      parse_float=finite_number)
 
 
 def check_date(value, label, instant=False):
@@ -84,8 +92,13 @@ def posting_url(value, key):
     return url.hostname.lower(), url.port or 443, url.path.rstrip("/"), tuple(sorted(params)), url.fragment
 
 
+def require_schema(data):
+    version = data.get("schema_version") if isinstance(data, dict) else None
+    require(type(version) is int and version == 1, "Expected schema_version 1")
+
+
 def validate(data):
-    require(data["schema_version"] == 1, "Expected schema_version 1")
+    require_schema(data)
     for name in ("watchlist", "postings", "cv_archetypes", "applications"):
         require(isinstance(data[name], list), f"Expected a list for {name}")
     check_date(data.get("last_sync_at"), "last_sync_at", instant=True)
@@ -126,7 +139,7 @@ def validate(data):
         if job.get("requisition_id"):
             req = (job["employer"].casefold(), str(job["requisition_id"]).casefold())
             if req in requisitions:
-                print(f"{key}: shared requisition. Match by posting key or URL.", file=sys.stderr)
+                print("Shared requisition. Match by posting key or URL.", file=sys.stderr)
             requisitions.add(req)
         if job.get("official_url") is not None:
             url = posting_url(job["official_url"], key)
@@ -155,8 +168,17 @@ def validate(data):
         check_date(job.get("verified_at"), f"{key}.verified_at", instant=True)
 
 
+def checked_bytes(data):
+    """Use the same validation and UTF-8 serialization for previews and writes."""
+    validate(data)
+    text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+    return (text + "\n").encode("utf-8")
+
+
 def init(home):
     home.mkdir(mode=0o700, exist_ok=True, parents=True)
+    if not (home / "tracker.json").exists() and (home / "tracker.previous.json").exists():
+        raise ValueError("Missing tracker.json with a backup present. Run recover before init.")
     if os.name == "posix" and home.stat().st_mode & 0o077:
         print("Check folder permissions. Other users may have access.", file=sys.stderr)
     for folder in ("cv", "drafts"):
@@ -170,15 +192,28 @@ def init(home):
             pass
 
 
-def atomic_write(path, contents):
-    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+@contextmanager
+def staged_file(home, contents):
+    tmp = tempfile.NamedTemporaryFile(dir=home, delete=False)
     temp = Path(tmp.name)
     try:
         with tmp:
             tmp.write(contents)
-        temp.replace(path)
+        yield temp
     finally:
         temp.unlink(missing_ok=True)
+
+
+def atomic_write(path, contents):
+    with staged_file(path.parent, contents) as temp:
+        temp.replace(path)
+
+
+def read_optional(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def revision(contents):
@@ -189,11 +224,29 @@ def documents(data):
     return {v["id"]: v.get("document_url") for cv in data["cv_archetypes"] for v in cv["variants"]}
 
 
+def check_evidence(previous, app):
+    """Do not replace newer evidence or replay a receipt over a later stage."""
+    key = app["job_id"]
+    old = check_date(previous.get("updated_at"), f"{key}.updated_at")
+    new = check_date(app.get("updated_at"), f"{key}.updated_at")
+    if old is not None:
+        require(new is not None, f"{key}: cannot clear updated_at")
+        if type(old) is not type(new):
+            # A calendar date does not imply midnight in any particular zone.
+            old = old.date() if isinstance(old, datetime) else old
+            new = new.date() if isinstance(new, datetime) else new
+        require(new >= old, f"{key}: cannot rewind updated_at")
+    if previous["status"] != "applied" and app["status"] == "applied":
+        require(new is not None and (old is None or new > old),
+                f"{key}: returning to applied requires newer evidence")
+
+
 def check_update(source, candidate, expected):
-    validate(candidate)
+    payload = checked_bytes(candidate)
     original = source.read_bytes()
     require(revision(original) == expected, "Tracker changed. Reread and merge before retrying.")
     prior = read_tracker(original)
+    require_schema(prior)
     for name, key in (("postings", "id"), ("applications", "job_id")):
         require(unique_ids(prior[name], key) <= unique_ids(candidate[name], key),
                 f"Refusing to drop existing {name}")
@@ -218,14 +271,15 @@ def check_update(source, candidate, expected):
         if previous.get("status") in STATUSES - UNSUBMITTED:
             require(app["status"] not in UNSUBMITTED,
                     f"{app['job_id']}: cannot undo a submission")
+            check_evidence(previous, app)
         for field in ("submitted_at", "submitted_cv_id", "cover_letter_ref"):
             if previous.get(field):
                 require(previous[field] == app.get(field), f"{app['job_id']}: changed {field}")
-    return original, prior
+    return original, prior, payload
 
 
 def preview(home, candidate, expected):
-    _, prior = check_update(home / "tracker.json", candidate, expected)
+    _, prior, _ = check_update(home / "tracker.json", candidate, expected)
     if prior == candidate:
         return "No changes"
     lines = []
@@ -243,22 +297,90 @@ def preview(home, candidate, expected):
     return "\n".join(lines) or "Record order or other metadata changed"
 
 
-def apply(home, candidate, expected):
-    """Install a complete candidate only against the revision it was based on."""
-    source = home / "tracker.json"
+@contextmanager
+def update_lock(home):
     lock = home / ".apply.lock"
     try:
         lock.touch(exist_ok=False)
     except FileExistsError:
         raise ValueError("Another update holds .apply.lock. Retry after it finishes.") from None
     try:
-        original, prior = check_update(source, candidate, expected)
-        if candidate != prior:
-            atomic_write(home / "tracker.previous.json", original)
-            require(source.read_bytes() == original, "Tracker changed. Reread and merge.")
-            atomic_write(source, (json.dumps(candidate, indent=2, ensure_ascii=False) + "\n").encode())
+        yield
     finally:
         lock.unlink()
+
+
+def apply(home, candidate, expected):
+    """Install a complete candidate only against the revision it was based on."""
+    source = home / "tracker.json"
+    backup = home / "tracker.previous.json"
+    with update_lock(home):
+        original, prior, payload = check_update(source, candidate, expected)
+        if candidate == prior:
+            return
+        with staged_file(home, payload) as replacement:
+            previous = read_optional(backup)
+            atomic_write(backup, original)
+            try:
+                require(source.read_bytes() == original, "Tracker changed. Reread and merge.")
+                replacement.replace(source)
+            except (OSError, ValueError):
+                # A failed install must not consume the one recovery copy.
+                if previous is None:
+                    backup.unlink(missing_ok=True)
+                else:
+                    atomic_write(backup, previous)
+                raise
+
+
+def require_damaged(contents):
+    try:
+        current = read_tracker(contents)
+    except ValueError:
+        return
+    if isinstance(current, dict) and "schema_version" in current:
+        require_schema(current)
+    try:
+        checked_bytes(current)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return
+    raise ValueError("Current tracker is valid. Merge selected changes with preview and apply.")
+
+
+def recover(home, confirm=None):
+    """Preview by default. Only restore the exact pair of files reviewed."""
+    source = home / "tracker.json"
+    backup = home / "tracker.previous.json"
+    with update_lock(home) if confirm is not None else nullcontext():
+        original = read_optional(source)
+        if original is not None:
+            require_damaged(original)
+        saved = read_optional(backup)
+        require(saved is not None, "No tracker.previous.json to recover")
+        data = read_tracker(saved)
+        checked_bytes(data)
+
+        before = "missing" if original is None else revision(original)
+        token = revision(f"recover:{before}:{revision(saved)}".encode())
+        if confirm is None:
+            state = "missing" if original is None else "damaged"
+            return (f"tracker.json is {state}. No files changed.\n"
+                    f"Backup contains {len(data['postings'])} postings and {len(data['applications'])} applications. "
+                    "More recent edits may be missing.\n"
+                    f"After reviewing the backup, run recover --confirm {token}")
+
+        stale = "Recovery files changed. Review them with recover again."
+        require(confirm == token, stale)
+        result = "Restored tracker.json. Kept tracker.previous.json."
+        with staged_file(home, saved) as replacement:
+            if original is not None:
+                with tempfile.NamedTemporaryFile(dir=home, prefix="tracker.damaged-",
+                                                 suffix=".json", delete=False) as copy:
+                    copy.write(original)
+                result += f" Saved damaged file as {Path(copy.name).name}."
+            require(read_optional(source) == original and read_optional(backup) == saved, stale)
+            replacement.replace(source)
+        return result
 
 
 def render(data, home, demo=False):
@@ -286,13 +408,21 @@ def render(data, home, demo=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["init", "check", "render", "preview", "apply"])
+    parser.add_argument("command", choices=["init", "check", "render", "preview", "apply", "recover"])
     parser.add_argument("--home", type=Path, default=Path.home() / ".job-search")
     parser.add_argument("--input", type=Path, help="Alternate tracker or complete candidate for preview or apply")
     parser.add_argument("--expected", help="Revision printed by check before editing")
+    parser.add_argument("--confirm", help="Restore the backup using the token printed by recover")
     args = parser.parse_args()
     home = args.home.expanduser()
     os.umask(0o077)
+    if args.command == "recover":
+        if args.input or args.expected is not None:
+            parser.error("recover reads tracker.previous.json and takes only --home and --confirm")
+        print(recover(home, args.confirm))
+        return
+    if args.confirm is not None:
+        parser.error("--confirm is only for recover")
     if args.command == "init":
         init(home)
         print(f"Workspace ready in {home}")
@@ -309,7 +439,7 @@ def main():
         apply(home, data, args.expected)
         print("Tracker up to date")
         return
-    validate(data)
+    checked_bytes(data)
     print(f"Checked {len(data['postings'])} postings and {len(data['applications'])} applications")
     if args.command == "render":
         render(data, home, demo=source.resolve() == (ASSETS / "example-dashboard.json").resolve())
