@@ -1,6 +1,7 @@
 """Offline checks for the public board reader and the private tracker."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -89,6 +90,66 @@ class Discovery(unittest.TestCase):
 class ApplicationHistory(unittest.TestCase):
     def setUp(self):
         self.data = json.loads((SKILL / "assets/example-dashboard.json").read_text(encoding="utf-8"))
+
+    def workspace(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        home = Path(directory.name)
+        source = home / "tracker.json"
+        source.write_bytes(json.dumps(self.data).encode())
+        return home, tracker.revision(source.read_bytes())
+
+    def test_preview_cli_reports_counts_without_writing_or_disclosing_records(self):
+        home, revision = self.workspace()
+        self.data["postings"][0]["title"] = "Private role name"
+        self.data["applications"][0]["next_action"] = "Private action"
+        self.data["last_sync_at"] = "2026-12-19T12:01:00Z"
+        candidate = home / "candidate.json"
+        candidate.write_bytes(json.dumps(self.data).encode())
+        before = {p.name: p.read_bytes() for p in home.iterdir()}
+        result = subprocess.run([sys.executable, str(SKILL / "scripts/tracker.py"), "preview",
+                                 "--home", str(home), "--input", str(candidate), "--expected", revision],
+                                check=True, capture_output=True, text=True)
+        self.assertEqual(result.stdout.splitlines(), [
+            "postings: 0 added, 1 changed, 0 removed",
+            "applications: 0 added, 1 changed, 0 removed", "last_sync_at changed"])
+        self.assertEqual({p.name: p.read_bytes() for p in home.iterdir()}, before)
+        tracker.apply(home, self.data, revision)
+        with self.assertRaisesRegex(ValueError, "Tracker changed"):
+            tracker.preview(home, self.data, revision)
+
+    def test_preview_and_apply_protect_history(self):
+        home, revision = self.workspace()
+        source = home / "tracker.json"
+        for update, expected in [
+                ({"last_sync_at": None}, "last_sync_at"),
+                ({"last_sync_at": "2026-12-19T12:30:00+01:00"}, "last_sync_at"),
+                ({"submitted_at": None}, "changed submitted_at"),
+                ({"status": "saved", "submitted_at": None, "submitted_cv_id": None}, "undo a submission")]:
+            candidate = json.loads(source.read_bytes())
+            if "last_sync_at" in update:
+                candidate.update(update)
+            else:
+                candidate["applications"][2].update(update)
+            for command in (tracker.preview, tracker.apply):
+                with self.subTest(command=command.__name__, update=update):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        command(home, candidate, revision)
+                    self.assertEqual(tracker.revision(source.read_bytes()), revision)
+                    self.assertEqual(list(home.iterdir()), [source])
+
+    def test_noop_and_equivalent_sync_instant(self):
+        home, revision = self.workspace()
+        self.assertEqual(tracker.preview(home, self.data, revision), "No changes")
+        self.data["last_sync_at"] = "2026-12-19T07:00:00-05:00"
+        tracker.apply(home, self.data, revision)
+        self.assertEqual(json.loads((home / "tracker.json").read_bytes()), self.data)
+
+    def test_reject_ambiguous_json_before_a_later_value_can_replace_history(self):
+        for raw in ('{"applications":[],"applications":[1]}', '{"nested":{"id":1,"id":2}}',
+                    '{"salary":NaN}', '{"number":Infinity}'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                tracker.read_tracker(raw)
 
     def test_import_and_dismissal(self):
         self.data["postings"][3].update(status="unknown", official_url=None, fit=None)

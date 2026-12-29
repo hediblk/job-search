@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 STATUSES = {"saved", "dismissed", "applied", "interviewing", "offer", "rejected", "withdrawn", "no response"}
+UNSUBMITTED = {"saved", "dismissed"}
 APP_FIELDS = set("job_id status submitted_at updated_at evidence_url next_action follow_up_at "
                  "interview_at submitted_cv_id cover_letter_ref dismissal_reason".split())
 DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
@@ -26,6 +27,18 @@ def empty_tracker():
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def read_tracker(contents):
+    def unique_fields(pairs):
+        record = dict(pairs)
+        require(len(record) == len(pairs), "Duplicate JSON field. Resolve the conflicting values first.")
+        return record
+
+    def invalid_number(value):
+        raise ValueError(f"Invalid JSON number: {value}")
+
+    return json.loads(contents, object_pairs_hook=unique_fields, parse_constant=invalid_number)
 
 
 def check_date(value, label, instant=False):
@@ -92,10 +105,11 @@ def validate(data):
             require(app.get(field) is None or isinstance(app[field], str), f"{key}: invalid {field}")
         cv = app.get("submitted_cv_id")
         require(cv is None or cv in variants, f"{key}: unknown submitted CV")
-        if app["status"] not in {"saved", "dismissed"}:
+        if app["status"] not in UNSUBMITTED:
             submitted.add(key)
         else:
-            require(not cv and not app.get("interview_at"), f"{key}: no submission for this status")
+            require(not cv and not app.get("interview_at") and not app.get("submitted_at"),
+                    f"{key}: no submission for this status")
 
     urls, posting_keys, requisitions = set(), set(), set()
     for job in data["postings"]:
@@ -175,9 +189,62 @@ def documents(data):
     return {v["id"]: v.get("document_url") for cv in data["cv_archetypes"] for v in cv["variants"]}
 
 
+def check_update(source, candidate, expected):
+    validate(candidate)
+    original = source.read_bytes()
+    require(revision(original) == expected, "Tracker changed. Reread and merge before retrying.")
+    prior = read_tracker(original)
+    for name, key in (("postings", "id"), ("applications", "job_id")):
+        require(unique_ids(prior[name], key) <= unique_ids(candidate[name], key),
+                f"Refusing to drop existing {name}")
+    previous_sync = check_date(prior.get("last_sync_at"), "previous last_sync_at", instant=True)
+    if previous_sync:
+        next_sync = check_date(candidate.get("last_sync_at"), "last_sync_at", instant=True)
+        require(next_sync and next_sync >= previous_sync, "Cannot clear or rewind last_sync_at")
+
+    keys = {job["id"]: job.get("posting_key") for job in prior["postings"]}
+    for job in candidate["postings"]:
+        old_key = keys.get(job["id"])
+        require(not old_key or old_key == job.get("posting_key"),
+                f"{job['id']}: cannot replace the original posting key")
+
+    previous_apps = {a["job_id"]: a for a in prior["applications"]}
+    original_docs, new_docs = documents(prior), documents(candidate)
+    for app in candidate["applications"]:
+        previous = previous_apps.get(app["job_id"], {})
+        sent = previous.get("submitted_cv_id")
+        if sent and original_docs.get(sent):
+            require(new_docs.get(sent) == original_docs[sent], f"{sent}: submitted CV path changed")
+        if previous.get("status") in STATUSES - UNSUBMITTED:
+            require(app["status"] not in UNSUBMITTED,
+                    f"{app['job_id']}: cannot undo a submission")
+        for field in ("submitted_at", "submitted_cv_id", "cover_letter_ref"):
+            if previous.get(field):
+                require(previous[field] == app.get(field), f"{app['job_id']}: changed {field}")
+    return original, prior
+
+
+def preview(home, candidate, expected):
+    _, prior = check_update(home / "tracker.json", candidate, expected)
+    if prior == candidate:
+        return "No changes"
+    lines = []
+    for name, key in (("postings", "id"), ("applications", "job_id"), ("cv_archetypes", "id")):
+        before = {row[key]: row for row in prior[name]}
+        after = {row[key]: row for row in candidate[name]}
+        changed = sum(before[k] != after[k] for k in before.keys() & after.keys())
+        added = len(after.keys() - before.keys())
+        removed = len(before.keys() - after.keys())
+        if added or changed or removed:
+            lines.append(f"{name}: {added} added, {changed} changed, {removed} removed")
+    for field in ("watchlist", "last_sync_at"):
+        if prior.get(field) != candidate.get(field):
+            lines.append(f"{field} changed")
+    return "\n".join(lines) or "Record order or other metadata changed"
+
+
 def apply(home, candidate, expected):
     """Install a complete candidate only against the revision it was based on."""
-    validate(candidate)
     source = home / "tracker.json"
     lock = home / ".apply.lock"
     try:
@@ -185,28 +252,7 @@ def apply(home, candidate, expected):
     except FileExistsError:
         raise ValueError("Another update holds .apply.lock. Retry after it finishes.") from None
     try:
-        original = source.read_bytes()
-        require(revision(original) == expected, "Tracker changed. Reread and merge before retrying.")
-        prior = json.loads(original)
-        for name, key in (("postings", "id"), ("applications", "job_id")):
-            require(unique_ids(prior[name], key) <= unique_ids(candidate[name], key),
-                    f"Refusing to drop existing {name}")
-        keys = {job["id"]: job.get("posting_key") for job in prior["postings"]}
-        for job in candidate["postings"]:
-            old_key = keys.get(job["id"])
-            require(not old_key or old_key == job.get("posting_key"),
-                    f"{job['id']}: cannot replace the original posting key")
-
-        previous_apps = {a["job_id"]: a for a in prior["applications"]}
-        original_docs, new_docs = documents(prior), documents(candidate)
-        for app in candidate["applications"]:
-            previous = previous_apps.get(app["job_id"], {})
-            sent = previous.get("submitted_cv_id")
-            if sent and original_docs.get(sent):
-                require(new_docs.get(sent) == original_docs[sent], f"{sent}: submitted CV path changed")
-            for field in ("submitted_cv_id", "cover_letter_ref"):
-                if previous.get(field):
-                    require(previous[field] == app.get(field), f"{app['job_id']}: changed {field}")
+        original, prior = check_update(source, candidate, expected)
         if candidate != prior:
             atomic_write(home / "tracker.previous.json", original)
             require(source.read_bytes() == original, "Tracker changed. Reread and merge.")
@@ -240,9 +286,9 @@ def render(data, home, demo=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["init", "check", "render", "apply"])
+    parser.add_argument("command", choices=["init", "check", "render", "preview", "apply"])
     parser.add_argument("--home", type=Path, default=Path.home() / ".job-search")
-    parser.add_argument("--input", type=Path, help="Alternate tracker or complete candidate for apply")
+    parser.add_argument("--input", type=Path, help="Alternate tracker or complete candidate for preview or apply")
     parser.add_argument("--expected", help="Revision printed by check before editing")
     args = parser.parse_args()
     home = args.home.expanduser()
@@ -251,11 +297,14 @@ def main():
         init(home)
         print(f"Workspace ready in {home}")
         return
-    if args.command == "apply" and not (args.input and args.expected):
-        parser.error("apply needs --input and --expected")
+    if args.command in {"preview", "apply"} and not (args.input and args.expected):
+        parser.error(f"{args.command} needs --input and --expected")
     source = args.input.expanduser() if args.input else home / "tracker.json"
     contents = source.read_bytes()
-    data = json.loads(contents)
+    data = read_tracker(contents)
+    if args.command == "preview":
+        print(preview(home, data, args.expected))
+        return
     if args.command == "apply":
         apply(home, data, args.expected)
         print("Tracker up to date")

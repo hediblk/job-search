@@ -1,9 +1,16 @@
 name: Test Job Search
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: job-search-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   tracker:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:

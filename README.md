@@ -76,6 +76,17 @@ Upcoming counts each event separately. The demo uses a fixed date so its deadlin
 
 The default workspace is `~/.job-search/`. It contains `profile.md`, `tracker.json`, `cv/`, `drafts/` and, after rendering, `dashboard.html`. The update helper keeps one backup in `tracker.previous.json`. Keep this folder private. Anyone with a copy of a rendered dashboard can read the included records. The file omits inbox links and CV paths. To remove local records, delete the workspace after saving anything you want to keep. Disable any scheduled tasks separately.
 
+## Preview a tracker update
+
+The local helper can check a complete candidate before saving. Run these commands from `skills/job-search`, using a private file outside the repository and the revision from before the edit.
+
+```sh
+python3 scripts/tracker.py check
+python3 scripts/tracker.py preview --input ~/.job-search/candidate.json --expected REVISION
+```
+
+Preview reports change counts without writing a file. It flags stale edits, lost submission history and an earlier inbox sync time. The [update guide](skills/job-search/references/tracker.md) explains how to apply a reviewed candidate and refresh the dashboard.
+
 ## What you need
 
 | Task | Required access |
