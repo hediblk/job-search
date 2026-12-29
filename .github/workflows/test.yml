@@ -1,9 +1,16 @@
 name: Test Job Search
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: job-search-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   tracker:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -17,11 +24,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
       - if: runner.os == 'Linux' && matrix.python == '3.13'
         run: |
-          npm install --no-save --ignore-scripts playwright-core@1.66.1
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
           node tests/dashboard.cjs
